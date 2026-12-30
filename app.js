@@ -1068,3 +1068,160 @@
     init();
   }
 })();
+
+/* ===== Animations ===== */
+(function () {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+
+  function replay(el, cls) {
+    el.classList.remove(cls);
+    void el.getBoundingClientRect();
+    el.classList.add(cls);
+    clearTimeout(el['t_' + cls]);
+    el['t_' + cls] = setTimeout(() => el.classList.remove(cls), 900);
+  }
+
+  function countUp(el) {
+    const text = el.textContent;
+    const target = parseFloat(text);
+    const suffix = text.replace(/^[\d.]+/, '');
+    const decimals = (text.match(/\.(\d+)/) || ['', ''])[1].length;
+    const start = performance.now();
+    (function tick(now) {
+      const p = Math.min(Math.max((now - start) / 1200, 0), 1);
+      el.textContent = p < 1 ? (target * (1 - Math.pow(1 - p, 3))).toFixed(decimals) + suffix : text;
+      if (p < 1) requestAnimationFrame(tick);
+    })(start);
+  }
+
+  function start() {
+    document.querySelectorAll('.hero-metric-val').forEach(countUp);
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        observer.unobserve(el);
+        if (el.id === 'cashflow-svg') return replay(el, 'rcf-bars');
+        el.classList.replace('rcf-hide', 'rcf-show');
+        // Remove afterwards so hover effects work again
+        setTimeout(() => el.classList.remove('rcf-show'), 1500);
+      });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.section-header, .problem-card, .studio-panel, .story-card').forEach((el) => {
+      el.classList.add('rcf-hide');
+      observer.observe(el);
+    });
+
+    const chart = document.getElementById('cashflow-svg');
+    if (chart) observer.observe(chart);
+
+    document.addEventListener('click', (e) => {
+      if (chart && e.target.closest('[data-archetype], .load-persona-btn')) replay(chart, 'rcf-bars');
+      const grid = document.getElementById('products-grid');
+      if (grid && e.target.closest('#product-filters button')) replay(grid, 'rcf-pop');
+    });
+
+    window.addEventListener('beforeprint', () => {
+      document.querySelectorAll('.rcf-hide').forEach((el) => el.classList.remove('rcf-hide'));
+    });
+  }
+
+  // Farm shutter: shows on opening, then rolls up.
+  const SCENE = '<svg class="rcf-scene" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+    '<circle class="rcf-sun" cx="310" cy="75" r="34" fill="#F4B942"/>' +
+    '<path d="M0 120Q90 60 190 115T400 100V200H0Z" fill="#7FA05A"/>' +
+    '<path d="M0 145Q120 105 240 140T400 130V200H0Z" fill="#4F7A3A"/>' +
+    '<path d="M0 165H400V200H0Z" fill="#8A5A34"/>' +
+    '<path d="M0 176H400M0 188H400" stroke="#6E4527" stroke-width="3"/>' +
+    '<g transform="translate(55 100)"><path d="M-6 28L32 0L70 28Z" fill="#C9912F"/><rect x="4" y="28" width="56" height="34" fill="#B9693C"/><rect x="26" y="38" width="14" height="24" fill="#4A2C1A"/></g>' +
+    '<g transform="translate(355 118)"><rect x="-4" y="10" width="8" height="40" fill="#5A3A22"/><circle r="22" fill="#2F5D2C"/></g>' +
+    Array.from({ length: 16 }, (_, i) => '<g transform="translate(' + (12 + i * 25) + ' 182)"><g class="rcf-crop" style="animation-delay:-' + (i % 5) * 0.4 + 's"><path d="M0 0V-24M0 -12L-7 -20M0 -12L7 -20M0 -18L-6 -27M0 -18L6 -27" stroke="#E9C25A" stroke-width="2.4" fill="none" stroke-linecap="round"/></g></g>').join('') +
+    '</svg>';
+
+  function intro() {
+    const root = document.documentElement;
+    const shutter = document.createElement('div');
+    shutter.className = 'rcf-shutter';
+    shutter.setAttribute('role', 'region');
+    shutter.setAttribute('aria-label', 'About RuralCashFlow');
+    shutter.innerHTML = '<div class="rcf-shutter-body">' +
+      '<h2>RuralCashFlow</h2>' +
+      '<p>Loan repayments that grow and rest with your crops.</p>' +
+      '<ul><li><span aria-hidden="true">🌾</span>Tell us your livelihood and region</li>' +
+      '<li><span aria-hidden="true">📅</span>See a plan that eases payments in lean months</li>' +
+      '<li><span aria-hidden="true">🤝</span>Match subsidies, insurance and savings</li></ul>' +
+      '<button type="button">Skip</button></div>' + SCENE;
+
+    document.body.append(shutter);
+
+    let started = false;
+    let timer;
+
+    function open() {
+      if (started) return;
+      started = true;
+      clearTimeout(timer);
+      shutter.classList.add('is-hidden');
+      shutter.style.transform = 'translateY(calc(-100% - 12px))';
+      root.classList.remove('rcf-intro');
+      scrollHandle();
+      start();
+    }
+
+    root.classList.add('rcf-intro');
+    shutter.addEventListener('click', open); // Skip button, or a tap anywhere
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(); });
+    timer = setTimeout(open, 6000);
+  }
+
+  // Wheat handle on the right edge: drag it to move anywhere on the page.
+  function scrollHandle() {
+    const handle = document.createElement('div');
+    handle.className = 'rcf-scroll';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.innerHTML = '<span class="rcf-scroll-label"></span><span>🌾</span>';
+    document.body.appendChild(handle);
+    const label = handle.firstChild;
+    const names = [['#top', 'Home'], ['#problem', 'The Gap'], ['#studio', 'Studio'],
+      ['#products', 'Schemes'], ['#stories', 'Field Cycles'], ['#partners', 'For Lenders']];
+
+    const TOP = 84;
+    const track = () => Math.max(window.innerHeight - TOP - handle.offsetHeight - 16, 1);
+    const max = () => Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+    let grab = null;
+
+    function update() {
+      handle.style.transform = 'translateY(' + Math.min(Math.max(window.scrollY / max(), 0), 1) * track() + 'px)';
+      let name = 'Home';
+      names.forEach(([id, text]) => {
+        const el = document.querySelector(id);
+        if (el && el.getBoundingClientRect().top < window.innerHeight / 3) name = text;
+      });
+      label.textContent = name;
+    }
+
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      grab = e.clientY - handle.getBoundingClientRect().top;
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('is-dragging');
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (grab === null) return;
+      const p = Math.min(Math.max((e.clientY - grab - TOP) / track(), 0), 1);
+      window.scrollTo({ top: p * max(), behavior: 'instant' });
+      update();
+    });
+    const release = () => { grab = null; handle.classList.remove('is-dragging'); };
+    handle.addEventListener('pointerup', release);
+    handle.addEventListener('pointercancel', release);
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', intro);
+  else intro();
+})();
